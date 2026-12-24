@@ -87,7 +87,7 @@ function insight(){
 }
 function plan(){
  const d=planDay,c=S.days[d],a=targets(d),done=c?.done||false;
- app.innerHTML=pageTitle('30 天課表','每天 360 分鐘。未完成的訓練會隨作答更新，已投入的時間會保留。',btn('how','調整方式','ghost','info'))+
+ app.innerHTML=pageTitle('30 天課表','每天 360 分鐘，依台灣日期自動換日。課表隨作答更新，已投入的時間會保留。',btn('how','調整方式','ghost','info'))+
  `<section class="card pad"><div class="between mb16"><h2>訓練日程</h2><button class="textbtn" data-do="day:${S.d}">${I('cal')}今天 · Day ${pad(S.d)}</button></div>
  <div class="month">${Array.from({length:30},(_,k)=>{let i=k+1,c=S.days[i],goals=targets(i),top=goals.slice(0,6).indexOf(Math.max(...goals.slice(0,6)));return `<button class="cell ${i===d?'selected':''} ${i===S.d?'now':''}" data-do="day:${i}"><b>Day ${pad(i)}</b><span class="${goals[6]?'mock':''}">${goals[6]?'全真模考':i===S.d?'今天':tracks[top][3]}</span>${bar(c?sum(c.time)/216:0)}</button>`}).join('')}</div></section>
  <div class="dash"><div class="card pad" id="dayDetails"><div class="between"><h2>Day ${pad(d)} ${done?'訓練紀錄':d===S.d?'今日安排':'預排課表'}</h2><span class="badge">${c?minutes(sum(c.time))+' / ':''}${sum(a)} 分鐘</span></div>
@@ -100,7 +100,7 @@ function explain(){popup('動態訓練怎麼運作？',`<div class="col">
  <p><b>每一題都會影響後續訓練。</b>先選任務，作答後閱讀解析，再做下一題。短回合結束時可換項或繼續，休息時請按暫停。</p>
  <div class="details"><p><b>每項每 4 題抽樣 1 題</b><br>隨機安排抽樣位置，單字在六個參考級別間輪替，其他項目在三個難度間輪替，優先抽未見過且較少測到的主題。另 3 題會追蹤當前難度、弱項和到期單字。抽樣能減少偏差，仍會受題庫範圍與重複題影響。</p>
  <p><b>每日總量固定 6 小時</b><br>每次評量都重算今天剩餘時間和之後各天的課表。跨難度抽樣占六成、近期表現占四成，小樣本會保守調整。以 5 分鐘為單位調配，完成的項目和已使用的時間保留。</p>
- <p><b>從第 1 天到第 30 天</b><br>選擇與填答自動核對，翻譯和作文依提示自評。第 ${mockDays.join('、')} 天另有 100 分鐘模考。完成後按「結束今天」進入下一個訓練日。</p></div>
+ <p><b>從第 1 天到第 30 天</b><br>選擇與填答自動核對，翻譯和作文依提示自評。第 ${mockDays.join('、')} 天另有 100 分鐘模考。每天台灣時間 00:00 自動換日，練習中則在返回課表時切換。按「結束今天」可提前進入下一天，隔天不會重複跳日。</p></div>
  <p class="smallText">這是自編練習題庫，難度為教學分層，未經正式考試校準。分析數據不直接換算級分。進度儲存在此瀏覽器，可至設定備份。</p>
  <div class="end">${btn('close','知道了')}</div></div>`)}
 function paperLabel(d){return d===7?'115 起適用參考試卷':`${110+mockDays.indexOf(d)} 學年度學測英文`}
@@ -252,9 +252,60 @@ function start(t){
  paused=false;watch=Date.now();
  renderLesson();window.scrollTo(0,0)
 }
+// Calendar days in Taipei, independent of the device time zone.
+const DAY_MS=86400000;
+function taipeiDay(){return Math.floor((Date.now()+8*3600000)/DAY_MS)}
+function dateLabel(n){return new Date(n*DAY_MS).toISOString().slice(0,10)}
+function parseDay(value){
+ const m=/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(String(value));
+ if(!m)return NaN;
+ const ms=Date.UTC(+m[1],m[2]-1,+m[3]),d=new Date(ms);
+ return d.getUTCMonth()===m[2]-1&&d.getUTCDate()===+m[3]?ms/DAY_MS:NaN
+}
+let checkedDay;
+function syncCalendar(imported=false){
+ if(differentTab)return false;
+ const today=taipeiDay();
+ checkedDay=today;
+ let start=parseDay(S.calendarStart),fresh=!Number.isFinite(start);
+ if(fresh){
+  // Earlier versions stored local zh-TW dates and advanced only by hand.
+  const first=parseDay(S.days[1]?.date),last=parseDay(current().date);
+  start=Number.isFinite(first)?Math.min(today,first):today-S.d+1;
+  if(S.d>1&&Number.isFinite(last))start=Math.max(start,Math.min(today,last)-S.d+1);
+  if(!S.days[1]?.date||(!imported&&!localRecordExists()))start=today-S.d+1;
+  S.calendarStart=dateLabel(start)
+ }
+ const before=S.d,target=Math.min(30,today-start+1);
+ while(!S.complete&&S.d<target){
+  const previous=current();
+  previous.done=true;
+  if(S.sessions[6]){previous.mockSession=S.sessions[6];delete S.sessions[6]}
+  S.d++;
+  current().date=dateLabel(start+S.d-1);
+  initPlan()
+ }
+ if(fresh||before!==S.d){planDay=S.d;save()}
+ return before!==S.d
+}
+function localRecordExists(){try{return !!localStorage.getItem(STORE)}catch{return false}}
+function checkMidnight(){
+ if(document.hidden||modal.open||differentTab||checkedDay===taipeiDay())return;
+ // Never interrupt a timed exam or overwrite text being edited.
+ if(active!==null)return;
+ if(syncCalendar()){
+  if(page==='home'||page==='plan'||page==='stats')({home,plan,stats})[page]();
+  notify('已切換至 Day '+pad(S.d)+'，先前的練習紀錄已保留。')
+ }
+}
+window.addEventListener('pageshow',checkMidnight);
+window.addEventListener('focus',checkMidnight);
+document.addEventListener('visibilitychange',checkMidnight);
+setInterval(checkMidnight,1000);
 function route(){
  stopSound();if(modal.open)closePop(false);
  active=null;review=null;paused=true;
+ syncCalendar();
  let name=location.hash.slice(1).split('/')[0];
  page=navs.some(a=>a[0]===name)?name:'home';
  if(name==='train'&&/^#train\/[0-6]$/.test(location.hash)){
@@ -401,8 +452,8 @@ function advanceAfter(){
  save()
 }
 function replaceData(data){
- closePop(false);S=data;planDay=S.d;active=null;paused=true;review=null;logPage=0;query='';lv=0;filter='all';wPage=0;
- initPlan();save();go('home')
+ closePop(false);S=data;if(!S.days[S.d])S.calendarStart=dateLabel(taipeiDay());planDay=S.d;active=null;paused=true;review=null;logPage=0;query='';lv=0;filter='all';wPage=0;
+ initPlan();syncCalendar(true);save();go('home')
 }
 function validateImport(x){
  const number=n=>Number.isFinite(n)&&n>=0,arr=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(number);
@@ -474,7 +525,7 @@ function action(a){
  if(!Number.isInteger(n)||n<1||n>Math.ceil(remaining/60)){$('logError').textContent='請輸入 1 到 '+Math.ceil(remaining/60)+' 之間的整數。';return}
  current().time[i]+=Math.min(remaining,n*60);closePop();save();home();notify('已補登練習時間');break}
  case 'endDay':confirmEnd();break;
- case 'advance':closePop();newDay();planDay=S.d;route();break;
+ case 'advance':closePop();if(!syncCalendar()){newDay();current().date=dateLabel(parseDay(S.calendarStart)+S.d-1);save()}planDay=S.d;route();break;
  case 'wp':wPage+=idx;wordTable();window.scrollTo(0,0);break;
  case 'pin':S.pin=S.pin.includes(arg)?S.pin.filter(id=>id!==arg):[...S.pin,arg];save();if(active===null)wordTable();else renderLesson();break;
  case 'gap':filter='gap';query='';wPage=lv=0;go('words');break;

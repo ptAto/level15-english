@@ -100,7 +100,7 @@ function explain(){popup('動態訓練怎麼運作？',`<div class="col">
  <div class="details"><p><b>每項每 4 題抽樣 1 題</b><br>隨機安排抽樣位置，單字在六個參考級別間輪替，其他項目在三個難度間輪替，優先抽未見過且較少測到的主題。另 3 題會追蹤當前難度、弱項和到期單字。抽樣能減少偏差，仍會受題庫範圍與重複題影響。</p>
  <p><b>每日總量固定 6 小時</b><br>每次評量都重算今天剩餘時間和之後各天的課表。跨難度抽樣占六成、近期表現占四成，小樣本會保守調整。以 5 分鐘為單位調配，完成的項目和已使用的時間保留。</p>
  <p><b>從第 1 天到第 30 天</b><br>選擇與填答自動核對，翻譯和作文依提示自評。第 ${mockDays.join('、')} 天另有 100 分鐘模考。每天台灣時間 00:00 自動換日，練習中則在返回課表時切換。按「結束今天」可提前進入下一天，隔天不會重複跳日。</p></div>
- <p class="smallText">題庫含學測閱讀原題、歷屆文章改編及自編練習，難度為教學分層，未經正式考試校準。分析數據不直接換算級分。進度儲存在此瀏覽器，可至設定備份。</p>
+ <p class="smallText">題庫含學測及指考原題、歷屆文章改編及自編練習，難度為教學分層，未經正式考試校準。分析數據不直接換算級分。進度儲存在此瀏覽器，可至設定備份。</p>
  <div class="end">${btn('close','知道了')}</div></div>`)}
 function paperLabel(d){return d===7?'115 起適用參考試卷':`${110+mockDays.indexOf(d)} 學年度學測英文`}
 function paperLinks(d){return `<div class="wrap mt16">${PAPERS[mockDays.indexOf(d)].map((href,i)=>`<a class="btn small ${i?'ghost':''}" href="${href}" target="_blank" rel="noopener">${(d===7?['開啟試卷','答案與評分','試題解析']:['開啟試卷','選擇題答案','非選評分'])[i]}</a>`).join('')}</div>`}
@@ -155,7 +155,7 @@ function showLogs(){
  $('logs').innerHTML=logs.slice(0,(logPage+1)*15).map(l=>{
  let p=byId[l.id];return `<details><summary>Day ${pad(l.d)}　${esc(p.word||p.title||p.q)} <span class="smallText ${l.v>=.8?'good':'bad'}">${pct(l.v)}</span></summary>
  <div class="smallText">${labelType[l.k]} · ${p.topic} · ${levels[p.level]} · ${l.probe?'跨難度抽樣':l.review?'自主複習':'動態練習'}${l.repeat?' · 重練':''} · ${l.sec} 秒</div>
- <div class="details pre mt12">${esc([p.text,p.q,p.first,p.second].filter(Boolean).join('\n'))}${p.text&&p.j!=null&&p.t!==3?'\n作答空格 ['+(p.j+1)+']':''}\n<b>我的作答</b>　${esc(l.answer||'未作答')}\n<b>參考${p.type==='essay'?'開頭':'答案'}</b>　${esc(p.model||p.zh||p.a?.[p.official??0]||p.word)}${p.why?'\n'+esc(p.why):''}${l.rubric?'\n自評分項　'+l.rubric.map(esc).join('、'):''}${l.rewrite?'\n改寫　'+esc(l.rewrite):''}</div></details>`}).join('')||'<p class="dim">還沒有符合的紀錄。完成練習後，可以在這裡查看答案和解析。</p>';
+ <div class="details pre mt12">${esc([p.text,p.q,p.first,p.second].filter(Boolean).join('\n'))}${p.text&&p.j!=null&&p.t!==3?'\n作答空格 ['+(p.j+1)+']':''}\n<b>我的作答</b>　${esc(l.answer||'未作答')}\n<b>參考${p.type==='essay'?'開頭':'答案'}</b>　${esc(p.model||p.zh||answerLabel(p)||p.word)}${p.why?'\n'+esc(p.why):''}${l.rubric?'\n自評分項　'+l.rubric.map(esc).join('、'):''}${l.rewrite?'\n改寫　'+esc(l.rewrite):''}</div></details>`}).join('')||'<p class="dim">還沒有符合的紀錄。完成練習後，可以在這裡查看答案和解析。</p>';
  if(logs.length>(logPage+1)*15)$('logs').innerHTML+=btn('more','顯示更多','tint small')
 }
 function settings(){
@@ -364,7 +364,7 @@ function renderLesson(){
  </div>`;timerFields()
 }
 function choices(q,p){
- return `<div class="answers ${p.t===0||p.t===1?'two':''}">${q.opts.map((x,i)=>`<button data-do="answer:${i}" class="option ${q.done?x===q.key?'right':x===q.answer?'wrong':'':''}" ${q.done?'disabled':''}><span class="letter">${'ABCDEF'[i]}</span><span>${esc(x)}</span>${q.done&&x===q.key?I('check'):''}</button>`).join('')}</div>`
+ return `<div class="answers ${p.t===0||p.t===1?'two':''}">${q.opts.map((x,i)=>`<button data-do="answer:${i}" class="option ${q.done?isAccepted(q,p,x)?'right':x===q.answer?'wrong':'':''}" ${q.done?'disabled':''}><span class="letter">${'ABCDEF'[i]}</span><span>${p.pictures?`<img class="examAnimal" src="okapi${i}.png" alt="${esc(x)}">`:esc(x)}</span>${q.done&&isAccepted(q,p,x)?I('check'):''}</button>`).join('')}</div>`
 }
 const skip=()=>`<div class="between mt20"><button class="textbtn dim" data-do="skip">不確定，先看解析</button><span class="tiny keyNote">可按數字鍵選答</span></div>`;
 function wordCard(q,p){
@@ -382,17 +382,17 @@ function sourceText(p){
 }
 function passage(q,p){
  const prompt=p.q||`請選出最適合填入第 ${p.j+1} 格的${active===2?'句子':'選項'}。`;
- return `<div class="reader"><article class="card pad"><div class="between"><span class="smallText">${esc(p.topic)} · ${wordCount(p.text)} words</span>${q.done&&p.t!==3?btn('readText','聽文章','tint small','volume'):''}${q.done&&p.original?btn('silence','停止','ghost small'):''}</div><h2 class="mt12">${esc(p.title)}</h2><div id="speechNote" class="smallText" role="status"></div>${p.t===3?listening(p):`<div class="passage pre">${sourceText(p)}</div>`}${p.t>=2?notice():''}</article>
+ return `<div class="reader"><article class="card pad"><div class="between"><span class="smallText">${esc(p.topic)} · ${wordCount(p.text)} words</span>${q.done&&p.t!==3?btn('readText','聽文章','tint small','volume'):''}${q.done&&p.original?btn('silence','停止','ghost small'):''}</div><h2 class="mt12">${esc(p.title)}</h2><div id="speechNote" class="smallText" role="status"></div>${p.illustration?'<img src="hobby.png" class="examBike" alt="原卷附圖，早期木製雙輪車">':''}${p.t===3?listening(p):`<div class="passage pre">${sourceText(p)}</div>`}${p.t>=2?notice():''}</article>
  <section class="card pad"><h3 class="mb16">${esc(prompt)}</h3>
- ${p.type==='mixed'?`<div class="smallText mb16">依題目要求，從文章擷取原文作答。</div><input style="width:100%" type="text" placeholder="輸入英文答案" id="response" value="${esc(q.typed)}" maxlength="120" autocomplete="off" aria-label="填答" ${q.done?'disabled':''}>${q.done?'':`<div class="end mt16">${btn('check','核對答案')}</div>`}`:choices(q,p)}
+ ${p.type==='mixed'?`<div class="smallText mb16">請依題意輸入英文關鍵字或代號，系統會比對本站參考寫法。</div><input style="width:100%" type="text" placeholder="輸入英文答案" id="response" value="${esc(q.typed)}" maxlength="120" autocomplete="off" aria-label="填答" ${q.done?'disabled':''}>${q.done?'':`<div class="end mt16">${btn('check','核對答案')}</div>`}`:choices(q,p)}
  ${q.done?feedback(q,p):p.type==='mixed'?'<button class="textbtn dim mt12" data-do="skip">不確定，先看解析</button>':skip()}</section></div>`
 }
 function feedback(q,p){
  const next=sess().values.length+1>=sess().limit||(!lowTime(active)&&!review);
  let good=q.v>=(active>=4?.8:1);
- return `<div id="feedback" class="feedback ${good?'yes':''}" role="status"><div class="between"><b>${active>=4?'自評 '+sum(q.rubric)+' / '+(active===4?4:20)+' 分':q.rescue&&q.heard?'聽音答對，已加入文字複習':good?'答對了':'再練一次'}</b>${!active?btn('listen','聽發音','small ghost','volume'):''}</div>
+ return `<div id="feedback" class="feedback ${good?'yes':''}" role="status"><div class="between"><b>${active>=4?'自評 '+sum(q.rubric)+' / '+(active===4?4:20)+' 分':q.rescue&&q.heard?'聽音答對，已加入文字複習':good?'答對了':p.short?'請對照參考寫法':'再練一次'}</b>${!active?btn('listen','聽發音','small ghost','volume'):''}</div>
  ${active===0?`<p class="mt8"><b>${p.word}</b>　${p.pos}. ${esc(p.zh)}</p>${!good?'<p>這個字已排入複習，會優先讓你再認一次。</p>':''}`:
- active<=3?`<p class="mt8"><b>答案</b>　${esc(q.key)}</p><p class="mt8">${explainChoice(q,p)}</p>`:`<p>已記錄你的作答和自評結果。建議針對最低分項目再改寫一次。</p>`}
+ active<=3?`<p class="mt8"><b>${p.short?"本站參考答案":"答案"}</b>　${esc(p.also==null?q.key:answerLabel(p))}</p><p class="mt8">${explainChoice(q,p)}</p>`:`<p>已記錄你的作答和自評結果。建議針對最低分項目再改寫一次。</p>`}
  ${q.delta?`<div class="smallText mt8">依最新表現，本項今日${q.delta>0?'增加':'減少'} ${Math.abs(q.delta)} 分鐘，全日維持 360 分鐘。</div>`:''}
  </div><div class="end mt16">${btn('next',next?'回合小結':'下一題')}</div>`
 }
@@ -551,12 +551,13 @@ function action(a){
  case 'answer':
  if(!q||q.done||paused||!q.opts[idx])return;
  if((q.audio||q.rescue)&&!q.read){notify('請先播放單字再作答');return}
- answer(Number(q.opts[idx]===q.key),q.opts[idx]);break;
+ answer(Number(isAccepted(q,p,q.opts[idx])),q.opts[idx]);break;
  case 'skip':answer(0,'');break;
  case 'next':nextQ();break;
  case 'check':{
  if(!q||q.done)return;
  if(!q.typed.trim()){notify('請先輸入你的答案');return}
+ if(p.short){answer(Number(shortMatch(p,q.typed)),q.typed.trim());return}
  if(active===3){const normalize=s=>s.toLowerCase().trim().replace(/[.,!?]$/,'').replace(/\s+/g,' ');answer(Number(normalize(q.typed)===normalize(q.key)),q.typed.trim());return}
  if(!wordCount(q.typed)){notify('請輸入英文作答');return}
  q.read=true;save();renderLesson();$('rub0').scrollIntoView({block:'nearest'});break}

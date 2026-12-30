@@ -3,7 +3,7 @@ const tracks = [
   ['單字聽讀','head','blue','單字','比較看字和聽音的理解速度，練習快速認出熟悉的字。'],
   ['綜合測驗與文意選填','file','violet','綜合與選填','從上下文判斷詞性、搭配詞和語意。'],
   ['篇章結構','puzzle','teal','篇章結構','找出轉折、指涉與銜接的線索，讓段落連貫。'],
-  ['閱讀測驗','book','amber','閱讀測驗','練習學測閱讀原題，從題幹回到文章定位證據。'],
+  ['閱讀測驗與簡答','book','amber','閱讀與簡答','練習學測與指考原題，從題幹回到文章定位證據。'],
   ['中譯英','lang','pink','中譯英','先完成翻譯，再核對語意、時態和搭配詞。'],
   ['英文作文','pen','indigo','英文作文','從兩段式寫作著手，完成初稿、評分與改寫。'],
   ['全真模擬考','paper','blue','模擬考','用大考中心試卷限時演練，再輸入各題型得分。']
@@ -83,7 +83,7 @@ const pool=[[],[],[],[],[],[]],byId={};
 function add(t,p){
  p.t=t;
  // Old single-gap, reading and mixed cards stay available for past logs only.
- if((t!==2&&t!==3)||p.original||p.official!=null)pool[t].push(p);
+ if((t!==2&&t!==3)||p.original||p.official!=null||p.short)pool[t].push(p);
  byId[p.id]=p
 }
 WORDS.forEach(([word,zh,level,topic,pos,band],i)=>add(0,{id:'w'+i,word,zh,level,topic,pos,band,type:'word'}));
@@ -127,7 +127,25 @@ adaptations.forEach(({i,keys,extra,why})=>{
    title:g.year+' 學測英文 · 第 '+g.start+'–'+(g.start+3)+' 題文章改編',text,
    a:[key,...keys.filter(x=>x!==key),extra],why:why[j],original:g.text,keys,extra,unused:why[4]}));
 });
-const labelType={word:'看字辨義',audio:'聽音辨義',cloze:'綜合測驗',bank:'文意選填',structure:'篇章結構',rebuild:'原文重組',context:'原文選字',mixed:'混合題填答',read:'閱讀測驗',translate:'中譯英',essay:'英文作文'};
+// Exam, year, make-up session and section are part of each stable ID.
+archive.forEach(g=>{
+ const group='paper-'+g.y+'-'+g.a;
+ const common={group,level:g.level,topic:g.topic,text:g.text};
+ if(g.opts){
+   const order=[...g.key].map(c=>'ABCDEF'.indexOf(c));
+   const keys=order.map(k=>g.opts[k]);
+   const extra=g.opts.find((_,i)=>!order.includes(i));
+   const original=g.text.replace(/\[(\d)\]/g,(_,n)=>keys[n-1]);
+   order.forEach((official,j)=>add(2,{...common,id:group+'-'+j,type:'structure',j,
+     title:g.source+' · 篇章結構原題 '+(g.a+j),a:g.opts,official,keys,extra,original,why:g.why[j],unused:g.why[5]}));
+ }else{
+   g.qs.forEach((q,j)=>add(3,{...common,id:group+'-'+j,type:g.short?'mixed':'read',
+     title:g.source+(g.short?' · 閱讀簡答原題 ':' · 閱讀原題 ')+(g.a+j),
+     a:q.a,official:q.k,also:q.also,short:g.short,q:q.q,why:q.why,
+     pictures:g.y==='d108'&&g.a+j===48,illustration:g.y==='d107'&&g.a===36}));
+ }
+});
+const labelType={word:'看字辨義',audio:'聽音辨義',cloze:'綜合測驗',bank:'文意選填',structure:'篇章結構',rebuild:'原文重組',context:'原文選字',mixed:'閱讀簡答',read:'閱讀測驗',translate:'中譯英',essay:'英文作文'};
 const itemState=id=>S.items[id]||{n:0,score:0,streak:0};
 function choicesForWord(v,inEnglish=false){
  let prop=inEnglish?'word':'zh';

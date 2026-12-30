@@ -276,3 +276,7 @@ input::placeholder,textarea::placeholder{color:#8290aa}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .sample{border-radius:12px;padding:13px 16px;background:#f8faff}
 .sample .progress{margin-top:10px;background:#e3eaff}
+
+.passage .utterance{display:inline;background:none;border:none;color:inherit;text-align:left;font:inherit;letter-spacing:inherit;padding:0;cursor:pointer;white-space:inherit}
+.passage .utterance:hover,.passage .utterance:focus-visible{background:#e9efff}
+.passage .utterance.speaking{background:#ffeb9f;color:#473300}

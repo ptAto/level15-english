@@ -3,7 +3,7 @@ const tracks = [
   ['單字聽讀','head','blue','單字','比較看字和聽音的理解速度，練習快速認出熟悉的字。'],
   ['綜合測驗與文意選填','file','violet','綜合與選填','從上下文判斷詞性、搭配詞和語意。'],
   ['篇章結構','puzzle','teal','篇章結構','找出轉折、指涉與銜接的線索，讓段落連貫。'],
-  ['閱讀與混合題','book','amber','閱讀與混合','從題幹找出線索，再回到文章定位證據。'],
+  ['閱讀測驗','book','amber','閱讀測驗','練習學測閱讀原題，從題幹回到文章定位證據。'],
   ['中譯英','lang','pink','中譯英','先完成翻譯，再核對語意、時態和搭配詞。'],
   ['英文作文','pen','indigo','英文作文','從兩段式寫作著手，完成初稿、評分與改寫。'],
   ['全真模擬考','paper','blue','模擬考','用大考中心試卷限時演練，再輸入各題型得分。']
@@ -80,7 +80,12 @@ function newDay(){
  initPlan();save()
 }
 const pool=[[],[],[],[],[],[]],byId={};
-function add(t,p){p.t=t;pool[t].push(p);byId[p.id]=p}
+function add(t,p){
+ p.t=t;
+ // Old single-gap, reading and mixed cards stay available for past logs only.
+ if((t!==2&&t!==3)||p.original||p.official!=null)pool[t].push(p);
+ byId[p.id]=p
+}
 WORDS.forEach(([word,zh,level,topic,pos,band],i)=>add(0,{id:'w'+i,word,zh,level,topic,pos,band,type:'word'}));
 function addTexts(t,bank,prefix,type){
  bank.forEach((g,i)=>g.qs.forEach((q,j)=>add(t,{...q,group:prefix+i,id:prefix+i+'-'+j,title:g.title,text:g.text,topic:g.topic,level:g.level,type:g.bank?'bank':type,j})));
@@ -108,6 +113,20 @@ READ.forEach((g,i)=>{
  });
  }
 });
+// Keep legacy cards addressable by ID in imported backups and historical logs.
+
+exams.forEach(g=>{
+ const group='exam'+g.year+'-'+g.start;
+ g.qs.forEach((q,j)=>add(3,{id:group+'-'+j,group,type:'read',level:g.level,topic:g.topic,
+   title:g.year+' 學測英文 · 閱讀原題 '+(g.start+j),text:g.text,q:q.q,a:q.a,official:q.k,why:q.why}));
+});
+adaptations.forEach(({i,keys,extra,why})=>{
+ const g=exams[i],group='adapt'+g.year+'-'+g.start;
+ const text=keys.reduce((s,x,j)=>s.replace(x,'['+(j+1)+']'),g.text);
+ keys.forEach((key,j)=>add(2,{id:group+'-'+j,group,type:'structure',level:g.level,topic:g.topic,j,
+   title:g.year+' 學測英文 · 第 '+g.start+'–'+(g.start+3)+' 題文章改編',text,
+   a:[key,...keys.filter(x=>x!==key),extra],why:why[j],original:g.text,keys,extra,unused:why[4]}));
+});
 const labelType={word:'看字辨義',audio:'聽音辨義',cloze:'綜合測驗',bank:'文意選填',structure:'篇章結構',rebuild:'原文重組',context:'原文選字',mixed:'混合題填答',read:'閱讀測驗',translate:'中譯英',essay:'英文作文'};
 const itemState=id=>S.items[id]||{n:0,score:0,streak:0};
 function choicesForWord(v,inEnglish=false){
@@ -126,7 +145,7 @@ function choicesForWord(v,inEnglish=false){
 }
 function makeCard(p,probe=false,audio=false,mode=''){
  let opts=p.type==='word'?choicesForWord(p):p.type==='context'?choicesForWord(byId[p.vId],true):p.a||[];
- return {id:p.id,probe,audio,mode,opts:shuffle(opts),key:opts[0]||'',repeat:!!S.items[p.id],seconds:0,typed:'',read:false,started:false};
+ return {id:p.id,probe,audio,mode,opts:p.official==null?shuffle(opts):opts.slice(),key:opts[p.official??0]||'',repeat:!!S.items[p.id],seconds:0,typed:'',read:false,started:false};
 }
 function dataPush(o,k,v){let r=o[k]??={n:0,v:0};r.n++;r.v+=v}
 function due(s){return s.n&&((s.due||Infinity)<=S.d||s.last===S.d&&s.again!=null&&S.skills[0].n>=s.again)}
@@ -168,7 +187,6 @@ function searchCard(t,skipAudio=false){
    if(probe)rank-=s.n*2;
    else {
     rank+=focus*1.8+weak*1.4-Math.abs(p.level-level)*1.55+1.4/(1+topic.n)+2.3/(1+kind.n);
-    if(t===3&&p.type==='mixed')rank+=.3;
     if(t===1&&p.type==='context')rank-=.65;
     if(s.n)rank-=mode==='due'?s.streak*.65:((s.last===S.d?6:2.4)+s.n*.7+s.score/s.n*1.1);
     if(t===0&&S.pin.includes(p.id))rank+=.28;

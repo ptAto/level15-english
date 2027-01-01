@@ -280,6 +280,24 @@ input::placeholder,textarea::placeholder{color:#8290aa}
 .passage .utterance{display:inline;background:none;border:none;color:inherit;text-align:left;font:inherit;letter-spacing:inherit;padding:0;cursor:pointer;white-space:inherit}
 .passage .utterance:hover,.passage .utterance:focus-visible{background:#e9efff}
 .passage .utterance.speaking{background:#ffeb9f;color:#473300}
+.speechBar{position:sticky;top:0;z-index:2;padding:12px 0 8px;background:white}
+.voiceControls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.voiceControls .btn.small{padding:6px 11px;white-space:nowrap}
+.speechBar #speechNote:not(:empty){color:var(--blue);margin-top:6px}
+.listenHelp{font-size:.84rem}
+.speechPart{display:block;white-space:pre-line;overflow-wrap:anywhere}
+.speechPart+.speechPart{margin-top:1em}
+.speechPart .utterance{scroll-margin-top:78px}
+.partPlay{display:inline-flex;vertical-align:middle;border-radius:50%;height:30px;width:30px;margin:0 8px 3px 0;background:var(--pale);color:var(--blue)}
+.partPlay .ico{width:17px;height:17px}
+.partPlay:hover,.partPlay.playingPart,.questionAudio .playingQuestion{background:var(--blue);color:white}
+.questionAudio{gap:8px}
+.reader .option.speaking,.reader h3.speaking{outline:2px solid var(--blue);outline-offset:3px;border-radius:10px}
+@media(max-width:460px){
+ .voiceControls{gap:5px}
+ .voiceControls .btn.small{flex:1 0 auto;padding:6px;font-size:.84rem;gap:4px}
+ .voiceControls .ico{width:16px;height:16px}
+}
 
 .examAnimal{display:block;width:110px;max-width:100%;height:110px;object-fit:contain}
 .examBike{float:right;width:32%;max-width:200px;margin:12px 0 8px 14px}

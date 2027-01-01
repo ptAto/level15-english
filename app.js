@@ -163,6 +163,7 @@ function settings(){
  popup('訓練設定',`<div class="col"><label class="between"><b>加入聽音辨義</b><input id="audio" type="checkbox" ${S.audio?'checked':''}></label><p class="smallText">優先使用瀏覽器的英文語音，無法播放時會改用內建合成語音。也能改做看字題，不記為答錯。</p>
  <div class="wrap">${field('rate',[[.7,'0.7 倍速'],[.85,'0.85 倍速'],[1,'正常速度'],[1.2,'1.2 倍速'],[1.5,'1.5 倍速']],S.rate,'發音速度')}${btn('testAudio','測試發音','ghost','volume')}</div>
  ${field('voice',[['','自動選擇英文語音'],['local','內建英文語音'],...voices.map(v=>[v.name,v.name])],S.voice,'語音')}
+ <p class="smallText">閱讀與篇章結構可按段首喇叭聽整段，或點句子重聽。若裝置沒有英文語音，首次播放會下載約 2.5 MB 的內建朗讀工具。</p>
  <div id="voiceMessage" role="status" class="smallText"></div>
  <div class="borderTop"></div><h3>進度與備份</h3>
  <p class="smallText">訓練紀錄和草稿自動保存在此瀏覽器，換裝置或清除資料前請匯出。匯入會經確認後覆蓋現有進度。</p>
@@ -173,7 +174,10 @@ function settings(){
 let voiceSeq=0,player,blobURL=null;
 function stopSound(){
  voiceSeq++;
+ stopReaderVoice();
  document.querySelector('.speaking')?.classList.remove('speaking');
+ document.querySelector('.playingPart')?.classList.remove('playingPart');
+ resetQuestionAudio();
  if($('speechNote'))$('speechNote').textContent='';
  if(player){player.pause();player=null}
  if(blobURL){URL.revokeObjectURL(blobURL);blobURL=null}
@@ -348,7 +352,7 @@ document.addEventListener('visibilitychange',()=>{
  if(active===6){tick();save();return}
  if(document.hidden&&active!==null&&!paused&&!sess().summary){tick();paused=true;stopSound();save();renderLesson()}
 });
-window.addEventListener('pagehide',()=>{tick();save()});
+window.addEventListener('pagehide',()=>{stopSound();tick();save()});
 function renderLesson(){
  const t=active,session=sess(),q=question(),p=q&&byId[q.id],sub=review?'單字自主複習':tracks[t][0];
  if(session.summary){summaryPage();return}
@@ -377,13 +381,16 @@ function wordCard(q,p){
  ${q.done?feedback(q,p):`<div class="between wrap mt20">${blind?`<button class="textbtn" data-do="noSound">無法播放，改做看字題</button>`:btn('rescue','看不懂，改用聽音','ghost small','volume')}<button class="textbtn dim" data-do="skip">我不認識</button></div>${q.rescue?'<p class="tiny mt12">本題已標為看字不熟，聽音結果另外記錄。</p>':''}`}
  </section><div class="between wrap mt16 smallText"><span>今日初測 ${pace.today} / ${pace.goal} 字　累計 ${pace.done} / ${pace.total}</span><label class="line"><input type="checkbox" id="quick" ${S.quick?'checked':''}>答對自動換題</label></div>`
 }
-function sourceText(p){
- return esc(p.text).replace(/\[(\d+)\]/g,(_,n)=>`<mark class="${Number(n)===p.j+1?'focus':''}">（${n}）</mark>`)
+function sourceText(p,text=p.text){
+ return esc(text).replace(/\[(\d+)\]/g,(_,n)=>`<mark class="${Number(n)===p.j+1?'focus':''}">（${n}）</mark>`)
 }
 function passage(q,p){
  const prompt=p.q||`請選出最適合填入第 ${p.j+1} 格的${active===2?'句子':'選項'}。`;
- return `<div class="reader"><article class="card pad"><div class="between"><span class="smallText">${esc(p.topic)} · ${wordCount(p.text)} words</span>${q.done&&p.t!==3?btn('readText','聽文章','tint small','volume'):''}${q.done&&p.original?btn('silence','停止','ghost small'):''}</div><h2 class="mt12">${esc(p.title)}</h2><div id="speechNote" class="smallText" role="status"></div>${p.illustration?'<img src="hobby.png" class="examBike" alt="原卷附圖，早期木製雙輪車">':''}${p.t===3?listening(p):`<div class="passage pre">${sourceText(p)}</div>`}${p.t>=2?notice():''}</article>
+ const segmented=p.t===3||!!p.original;
+ return `<div class="reader"><article class="card pad"><div class="between"><span class="smallText">${esc(p.topic)} · ${wordCount(p.text)} words</span>${q.done&&!segmented?btn('readText','聽文章','tint small','volume'):''}</div><h2 class="mt12">${esc(p.title)}</h2>
+ ${segmented?listening(q,p):`<div id="speechNote" class="smallText" role="status"></div><div class="passage pre">${sourceText(p)}</div>`}${p.t>=2?notice():''}</article>
  <section class="card pad"><h3 class="mb16">${esc(prompt)}</h3>
+ ${segmented?questionAudio(p):''}
  ${p.type==='mixed'?`<div class="smallText mb16">請依題意輸入英文關鍵字或代號，系統會比對本站參考寫法。</div><input style="width:100%" type="text" placeholder="輸入英文答案" id="response" value="${esc(q.typed)}" maxlength="120" autocomplete="off" aria-label="填答" ${q.done?'disabled':''}>${q.done?'':`<div class="end mt16">${btn('check','核對答案')}</div>`}`:choices(q,p)}
  ${q.done?feedback(q,p):p.type==='mixed'?'<button class="textbtn dim mt12" data-do="skip">不確定，先看解析</button>':skip()}</section></div>`
 }
@@ -426,7 +433,7 @@ function answer(v,ans,extra={}){
    v=0;
  }
  const s=sess(),p=byId[q.id];
- if(active===3)stopSound();
+ if(active===2||active===3)stopSound();
  record(q,v,ans,extra);
  if(extra.heard!==undefined){S.items[p.id].audio=Number(extra.heard);save()}
  renderLesson();
@@ -500,6 +507,7 @@ document.addEventListener('keydown',e=>{
  if(modal.open||e.ctrlKey||e.metaKey||e.altKey||e.repeat||paused||active===null)return;
  if(e.target.id==='response'&&active===3&&e.key==='Enter'&&!e.isComposing){e.preventDefault();action('check');return}
  if(e.target.closest('input,select,textarea'))return;
+ if(e.target.matches('.utterance')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();action(e.target.dataset.do);return}
  if(e.key==='Enter'&&question()?.done&&e.target.tagName!=='BUTTON'){e.preventDefault();action('next')}
  if(/^[1-6]$/.test(e.key)&&question()&&!question().done&&byId[question().id].type!=='mixed'&&Number(e.key)<=question().opts.length){e.preventDefault();action('answer:'+(Number(e.key)-1))}
 });
@@ -543,11 +551,13 @@ function action(a){
  case 'rescue':q.rescue=true;q.read=true;save();renderLesson();speak(p.word);break;
  case 'noSound':q.rescue=false;q.audio=false;q.read=false;stopSound();save();renderLesson();break;
  case 'line':playLine(q,p,idx);break;
- case 'series':playLine(q,p,0,true);break;
+ case 'series':playLine(q,p,0,'all');break;
+ case 'part':playLine(q,p,idx,'part');break;
+ case 'promptAudio':case 'optionsAudio':playQuestion(q,p,cmd==='optionsAudio');break;
  case 'backLine':playLine(q,p,Math.max(0,(q.line??0)-1));break;
- case 'nextLine':playLine(q,p,Math.min(sentencesOf(p.text).length-1,(q.line??-1)+1));break;
+ case 'nextLine':playLine(q,p,(q.line??-1)+1);break;
  case 'silence':stopSound();break;
- case 'readText':{if(p.original){playLine(q,p,0,true);break}let text=p.text.replace(/\[(\d+)\]/g,(_,n)=>p.type==='context'?p.word:byId[p.group+'-'+(Number(n)-1)]?.a?.[0]||'blank');if(p.type==='rebuild')text=READ[Number(p.group.slice(1))].text;speak(text,p.group);break}
+ case 'readText':{if(p.original){playLine(q,p,0,'all');break}let text=p.text.replace(/\[(\d+)\]/g,(_,n)=>p.type==='context'?p.word:byId[p.group+'-'+(Number(n)-1)]?.a?.[0]||'blank');if(p.type==='rebuild')text=READ[Number(p.group.slice(1))].text;speak(text,p.group);break}
  case 'answer':
  if(!q||q.done||paused||!q.opts[idx])return;
  if((q.audio||q.rescue)&&!q.read){notify('請先播放單字再作答');return}

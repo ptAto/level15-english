@@ -30,46 +30,244 @@ function shortMatch(p,value){
  if(p.id==='paper-91-1-1')return v.split(/\s+/).filter(x=>x!=='and').sort().join(' ')==='scientists students teachers';
  return false;
 }
-function listening(p){
- return `<div class="wrap mt12">${btn('series','逐句連播','tint small','volume')}${btn('backLine','上一句','ghost small')}${btn('nextLine','下一句','ghost small')}${btn('silence','停止','ghost small')}</div>
- <p class="smallText mt8">點文章任一句即可單句重聽。</p>
- <div class="passage pre" lang="en">${sentencesOf(p.text).map((s,i)=>s.match(/^\s*/)[0]+`<button class="utterance" data-do="line:${i}">${esc(s.trim())}</button>`).join('')}</div>`
+// A few early papers have no paragraph breaks in the extracted text.
+// Keep the original wording and spacing, adding listening boundaries only.
+const listeningStarts={
+ 'paper-84-44':['A lighter and smaller'],
+ 'paper-87-44':['His summer course','I remember that on'],
+ 'paper-88-49':['The dead material','Without the carbon'],
+ 'paper-89-48':['Continuous as the stars'],
+ 'paper-90-41':['Picture an elegant','One evening a guest','When the paper-thin','A few years later'],
+ 'paper-91-41':['They set out from','In a radio interview','Finally some people'],
+ 'paper-93-45':['The ancient civilizations','The British Museum'],
+ 'paper-91b-41':['Many folk tales originally','Many folk tales are','A culture’s folk'],
+ 'paper-91b-47':['A new study by the','Colds are caused','But the outlook for'],
+ 'paper-d110-31':['Her famous “Nana”','Saint Phalle’s sculptural','Saint Phalle passed away'],
+ 'paper-86-1':['I like the anonymous'],
+ 'paper-88-1':['B\nAn international','C\nWanted:','D\nSoutheastern'],
+ 'paper-89-1':['“My weight dropped','When asked what he'],
+ 'paper-90-1':['These include not','These and thousands'],
+ 'paper-91-1':['A team of scientists','This morning, two','The men took out','Brazil’s Environmental'],
+ 'paper-91b-1':['One research report'],
+ 'paper-92-1':['By 1500 the guitar','Haydn, Schubert','Indeed the guitar'],
+ 'paper-92b-1':['Smiling is of great','Unfortunately, sometimes','But there is some good']
+};
+function listeningParts(p){
+ const text=p.text,starts=listeningStarts[p.group];
+ const cuts=starts?starts.map(s=>text.indexOf(s)).filter(i=>i>0):Array.from(text.matchAll(/\n\s*\n/g),m=>m.index+m[0].length);
+ const lines=[],parts=[];
+ let from=0;
+ for(const to of [...cuts,text.length]){
+   const para=text.slice(from,to);
+   from=to;
+   const start=lines.length;
+   // Treat a sentence placement slot as its own unit even next to an abbreviation.
+   const spans=p.t===2?para.split(/(\[\d+\])/):[para];
+   let spaces='';
+   for(const span of spans){
+     for(const s of sentencesOf(span)){
+       if(!s.trim()){spaces+=s;continue}
+       const gap=Number(s.trim().match(/^\[(\d+)\]$/)?.[1]||0);
+       lines.push({text:spaces+s,gap,part:parts.length});
+       spaces='';
+     }
+   }
+   if(lines.length>start){
+     lines.at(-1).text+=spaces;
+     parts.push({start,end:lines.length});
+   }
+ }
+ return {lines,parts};
 }
-function playLine(q,p,i,series=false){
- const lines=sentencesOf(p.original||p.text);
- if(paused||i<0||i>=lines.length)return;
- stopSound();
- const token=voiceSeq, note=$('speechNote');
- q.line=i;
- const currentLine=document.querySelector('[data-do="line:'+i+'"]');
- currentLine?.classList.add('speaking');
- if(currentLine){
- const bounds=currentLine.getBoundingClientRect(), panel=currentLine.closest('article').getBoundingClientRect();
- if(series&&(bounds.bottom>Math.min(innerHeight,panel.bottom)||bounds.top<Math.max(0,panel.top)))currentLine.scrollIntoView({block:'center'});
+function listening(q,p){
+ const {lines,parts}=listeningParts(p);
+ const hint=p.t===2?(q.done?'空格會讀出原文。':'空格只讀編號。'):'';
+ const tool=btn(q.done&&p.original?'readText':'series',q.done&&p.original?'聽原文':'逐句連播','tint small','volume');
+ const text=parts.map(({start,end},part)=>{
+   const label='播放第 '+(part+1)+' 段';
+   const icon=`<button class="partPlay" lang="zh-Hant" aria-label="${label}" title="${label}" data-do="part:${part}">${I('volume')}</button>`;
+   const body=lines.slice(start,end).map(({text,gap},n)=>{
+     const value=gap?sourceText(p,text.trim()):esc(text.trim());
+     return text.match(/^\s*/)[0]+`<span class="utterance" role="button" tabindex="0" data-do="line:${start+n}">${value}</span>`+text.match(/\s*$/)[0];
+   }).join('');
+   return `<span class="speechPart">${icon}${body.replace(/\n\n+$/,s=>'<span hidden>'+s+'</span>')}</span>`;
+ }).join('');
+ return `<div class="speechBar">
+   <div class="voiceControls">${tool}${btn('backLine','上一句','ghost small')}${btn('nextLine','下一句','ghost small')}${btn('silence','停止','ghost small')}</div>
+   <div id="speechNote" class="smallText" role="status"></div>
+ </div>
+ <p class="smallText listenHelp">按段首喇叭聽整段，點句子可重聽。${hint}</p>
+ ${p.illustration?'<img src="hobby.png" class="examBike" alt="原卷附圖，早期木製雙輪車">':''}
+ <div class="passage spokenText" lang="en">${text}</div>`;
+}
+
+// Reuse a single audio context and worker. A new click invalidates queued audio.
+let readerContext,readerWorker,readerSource,readerTimer,readerRequest=0;
+function stopReaderVoice(){
+ readerRequest++;
+ clearTimeout(readerTimer);
+ if(readerSource){
+   readerSource.onended=null;
+   readerSource.stop();
+   readerSource.disconnect();
+   readerSource=null;
  }
- note.textContent='第 '+(i+1)+' / '+lines.length+' 句';
- const valid=()=>token===voiceSeq&&!paused&&question()===q;
- function finish(){
+}
+function localPhrase(phrase,token,done,fail){
+ const id=++readerRequest;
+ const valid=()=>token===voiceSeq&&id===readerRequest;
+ const error=()=>{
    if(!valid())return;
-   currentLine?.classList.remove('speaking');
-   if(series&&i+1<lines.length)playLine(q,p,i+1,true);
-   else note.textContent+=' · 已播放';
- }
- function fail(){
-   if(!valid())return;
-   stopSound();note.textContent='無法朗讀，請確認裝置已啟用英文語音。'
- }
+   readerWorker?.terminate();readerWorker=null;
+   fail();
+ };
  try{
-   const u=new SpeechSynthesisUtterance(lines[i].trim());
-   const voices=speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang));
-   u.lang='en-US';u.rate=Number(S.rate);
-   u.voice=voices.find(x=>x.name===S.voice)||voices.find(x=>x.lang==='en-US')||voices[0]||null;
-   let started=false;
-   u.onend=()=>{started=true;finish()};u.onerror=fail;
-   u.onstart=()=>{started=true};
-   speechSynthesis.speak(u);
-   setTimeout(()=>{if(!started&&valid())fail()},4000)
- }catch{fail()}
+   readerContext??=new (window.AudioContext||window.webkitAudioContext)();
+   const resumed=readerContext.resume();
+   readerWorker??=new Worker('speech/pico/reader.js',{type:'module'});
+   readerTimer=setTimeout(error,20000);
+   readerWorker.onerror=error;
+   readerWorker.onmessage=({data})=>{
+     if(!valid()||data.id!==id)return;
+     if(data.error)return error();
+     resumed.then(()=>{
+       if(!valid())return;
+       clearTimeout(readerTimer);
+       const buffer=readerContext.createBuffer(1,data.samples.length,16000);
+       buffer.copyToChannel(data.samples,0);
+       const source=readerSource=readerContext.createBufferSource();
+       source.buffer=buffer;
+       source.playbackRate.value=Number(S.rate);
+       source.connect(readerContext.destination);
+       source.onended=()=>{
+         if(!valid())return;
+         source.disconnect();readerSource=null;
+         done();
+       };
+       source.start();
+     }).catch(error);
+   };
+   readerWorker.postMessage({id,phrase});
+ }catch{error()}
+}
+
+// Long utterances can hang on mobile engines. Keep one highlight while reading
+// several shorter phrases, and invalidate every pending callback on stop.
+function speakEnglish(text,token,done,fail){
+ const chunks=[];
+ let rest=text.replace(/_{2,}/g,' blank ').replace(/\*{3,}/g,' ').replace(/\s+/g,' ').trim();
+ while(rest.length>160){
+   const head=rest.slice(0,160);
+   const cut=Math.max(head.lastIndexOf(', '),head.lastIndexOf('; '),head.lastIndexOf(': '));
+   const end=cut>70?cut+1:head.lastIndexOf(' ');
+   if(end<1)break;
+   chunks.push(rest.slice(0,end));rest=rest.slice(end).trimStart();
+ }
+ if(rest)chunks.push(rest);
+ let pos=0;
+ let local=S.voice==='local'||!window.speechSynthesis||!window.SpeechSynthesisUtterance;
+ function next(){
+   if(token!==voiceSeq)return;
+   if(pos===chunks.length){done();return}
+   const phrase=chunks[pos++];
+   let finished=false,timer;
+   function settle(ok){
+     if(finished||token!==voiceSeq)return;
+     finished=true;clearTimeout(timer);
+     if(ok){next();return}
+     local=true;
+     try{window.speechSynthesis?.cancel()}catch{}
+     localPhrase(phrase,token,next,fail);
+   }
+   if(local)return localPhrase(phrase,token,next,fail);
+   try{
+     const voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
+     if(!voices.length)return settle(false);
+     const u=new SpeechSynthesisUtterance(phrase);
+     const voice=voices.find(v=>v.name===S.voice)||voices.find(v=>v.lang==='en-US')||voices[0];
+     u.lang=voice.lang;u.voice=voice;u.rate=Number(S.rate);
+     timer=setTimeout(()=>settle(false),6000);
+     u.onstart=()=>{if(!finished&&token===voiceSeq){clearTimeout(timer);timer=setTimeout(()=>settle(false),45000)}};
+     u.onend=()=>settle(true);
+     u.onerror=()=>settle(false);
+     speechSynthesis.speak(u);
+   }catch{settle(false)}
+ }
+ next();
+}
+function playLine(q,p,index,scope='line'){
+ if(paused||!q||!p)return;
+ const {lines,parts}=listeningParts(p);
+ const start=scope==='part'?parts[index]?.start:Math.min(index,lines.length-1);
+ if(!lines[start])return;
+ const end=scope==='part'?parts[index].end:scope==='all'?lines.length:start+1;
+ stopSound();
+ const token=voiceSeq,note=$('speechNote');
+ function play(i){
+   if(token!==voiceSeq||paused||question()!==q)return;
+   const {part,text,gap}=lines[i],range=parts[part];
+   const unit=document.querySelector('[data-do="line:'+i+'"]');
+   if(!unit)return;
+   q.line=i;
+   const icon=document.querySelector('[data-do="part:'+part+'"]');
+   unit.classList.add('speaking');
+   icon.classList.add('playingPart');
+   note.textContent='第 '+(part+1)+' / '+parts.length+' 段　'+(gap?'第 '+gap+' 格':'第 '+(i-range.start+1)+' / '+(range.end-range.start)+' 句');
+   const r=unit.getBoundingClientRect(),panel=unit.closest('article').getBoundingClientRect();
+   const bar=document.querySelector('.speechBar').getBoundingClientRect();
+   const menu=header.querySelector('nav');
+   const bottom=menu&&getComputedStyle(menu).position==='fixed'?menu.getBoundingClientRect().top:innerHeight;
+   if(r.bottom>Math.min(bottom,panel.bottom)||r.top<Math.max(0,panel.top,bar.bottom))unit.scrollIntoView({block:'center'});
+   const phrase=gap?(q.done&&p.keys?.[gap-1]||'Blank number '+gap+'.'):text;
+   speakEnglish(phrase,token,()=>{
+     unit.classList.remove('speaking');icon.classList.remove('playingPart');
+     if(i+1<end)play(i+1);
+     else note.textContent+=' · 已播放';
+   },()=>{
+     stopSound();note.textContent='無法朗讀，請確認網路連線和裝置音訊後重試。';
+   });
+ }
+ play(start);
+}
+
+function questionAudio(p){
+ const prompt=p.q?btn('promptAudio','聽題目','ghost small','volume'):'';
+ const options=!p.short&&!p.pictures?btn('optionsAudio','聽選項','ghost small','volume'):'';
+ return `<div class="wrap questionAudio mb16">${prompt}${options}<span class="smallText" role="status" id="questionNote"></span></div>`;
+}
+function playQuestion(q,p,options){
+ const control=document.querySelector(options?'[data-do="optionsAudio"]':'[data-do="promptAudio"]');
+ if(!control||paused)return;
+ const toggle=control.classList.contains('playingQuestion');
+ stopSound();
+ if(toggle)return;
+ const token=voiceSeq,note=$('questionNote');
+ const rows=options?[...document.querySelectorAll('.answers .option')]:[document.querySelector('.reader h3')];
+ const texts=options?q.opts.map((s,i)=>'Option '+'ABCDEF'[i]+'. '+s):[p.q];
+ control.classList.add('playingQuestion');
+ control.innerHTML='停止';
+ function play(i){
+   if(token!==voiceSeq||paused||question()!==q)return;
+   const row=rows[i];
+   row.classList.add('speaking');
+   note.textContent=options?'選項 '+'ABCDEF'[i]:'播放中…';
+   speakEnglish(texts[i],token,()=>{
+     row.classList.remove('speaking');
+     if(i+1<texts.length)play(i+1);
+     else resetQuestionAudio();
+   },()=>{
+     stopSound();note.textContent='請確認網路和音訊後重試。';
+   });
+ }
+ play(0);
+}
+function resetQuestionAudio(){
+ const control=document.querySelector('.playingQuestion');
+ if(control){
+   control.classList.remove('playingQuestion');
+   control.innerHTML=I('volume')+(control.dataset.do==='optionsAudio'?'聽選項':'聽題目');
+ }
+ if($('questionNote'))$('questionNote').textContent='';
 }
 
 function explainChoice(q,p){

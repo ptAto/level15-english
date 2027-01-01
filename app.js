@@ -163,7 +163,7 @@ function settings(){
  popup('訓練設定',`<div class="col"><label class="between"><b>加入聽音辨義</b><input id="audio" type="checkbox" ${S.audio?'checked':''}></label><p class="smallText">優先使用瀏覽器的英文語音，無法播放時會改用內建合成語音。也能改做看字題，不記為答錯。</p>
  <div class="wrap">${field('rate',[[.7,'0.7 倍速'],[.85,'0.85 倍速'],[1,'正常速度'],[1.2,'1.2 倍速'],[1.5,'1.5 倍速']],S.rate,'發音速度')}${btn('testAudio','測試發音','ghost','volume')}</div>
  ${field('voice',[['','自動選擇英文語音'],['local','內建英文語音'],...voices.map(v=>[v.name,v.name])],S.voice,'語音')}
- <p class="smallText">閱讀與篇章結構可按段首喇叭聽整段，或點句子重聽。若裝置沒有英文語音，首次播放會下載約 2.5 MB 的內建朗讀工具。</p>
+ <p class="smallText">綜合測驗、文意選填、原文選字、篇章結構與閱讀測驗可按段首喇叭聽整段，或點句子重聽。若裝置沒有英文語音，首次播放會下載約 2.5 MB 的內建朗讀工具。</p>
  <div id="voiceMessage" role="status" class="smallText"></div>
  <div class="borderTop"></div><h3>進度與備份</h3>
  <p class="smallText">訓練紀錄和草稿自動保存在此瀏覽器，換裝置或清除資料前請匯出。匯入會經確認後覆蓋現有進度。</p>
@@ -386,7 +386,7 @@ function sourceText(p,text=p.text){
 }
 function passage(q,p){
  const prompt=p.q||`請選出最適合填入第 ${p.j+1} 格的${active===2?'句子':'選項'}。`;
- const segmented=p.t===3||!!p.original;
+ const segmented=p.t===1||p.t===3||!!p.original;
  return `<div class="reader"><article class="card pad"><div class="between"><span class="smallText">${esc(p.topic)} · ${wordCount(p.text)} words</span>${q.done&&!segmented?btn('readText','聽文章','tint small','volume'):''}</div><h2 class="mt12">${esc(p.title)}</h2>
  ${segmented?listening(q,p):`<div id="speechNote" class="smallText" role="status"></div><div class="passage pre">${sourceText(p)}</div>`}${p.t>=2?notice():''}</article>
  <section class="card pad"><h3 class="mb16">${esc(prompt)}</h3>
@@ -433,7 +433,7 @@ function answer(v,ans,extra={}){
    v=0;
  }
  const s=sess(),p=byId[q.id];
- if(active===2||active===3)stopSound();
+ if(active===1||active===2||active===3)stopSound();
  record(q,v,ans,extra);
  if(extra.heard!==undefined){S.items[p.id].audio=Number(extra.heard);save()}
  renderLesson();
@@ -557,7 +557,12 @@ function action(a){
  case 'backLine':playLine(q,p,Math.max(0,(q.line??0)-1));break;
  case 'nextLine':playLine(q,p,(q.line??-1)+1);break;
  case 'silence':stopSound();break;
- case 'readText':{if(p.original){playLine(q,p,0,'all');break}let text=p.text.replace(/\[(\d+)\]/g,(_,n)=>p.type==='context'?p.word:byId[p.group+'-'+(Number(n)-1)]?.a?.[0]||'blank');if(p.type==='rebuild')text=READ[Number(p.group.slice(1))].text;speak(text,p.group);break}
+ case 'readText':{
+   if(!q.done)break;
+   if(p.t===1||p.original){playLine(q,p,0,'all');break}
+   const text=p.type==='rebuild'?READ[Number(p.group.slice(1))].text:inlineSpeech(q,p,p.text);
+   speak(text,p.group);break
+ }
  case 'answer':
  if(!q||q.done||paused||!q.opts[idx])return;
  if((q.audio||q.rescue)&&!q.read){notify('請先播放單字再作答');return}

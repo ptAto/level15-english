@@ -30,9 +30,39 @@ function shortMatch(p,value){
  if(p.id==='paper-91-1-1')return v.split(/\s+/).filter(x=>x!=='and').sort().join(' ')==='scientists students teachers';
  return false;
 }
-// A few early papers have no paragraph breaks in the extracted text.
+// The cloze passages and a few early papers have no paragraph breaks.
 // Keep the original wording and spacing, adding listening boundaries only.
 const listeningStarts={
+ c0:['By the time the last','The next morning, she'],
+ c1:['[2] adding more'],
+ c2:['They began asking','After a month, the'],
+ c3:['They asked the audience'],
+ c4:['Ben called his uncle'],
+ c5:['As noon approached','The next morning, thick'],
+ c6:['The company had'],
+ c7:['Nina put down'],
+ c8:['Over the next few'],
+ c9:['With their permission'],
+ c10:['The students realized'],
+ c11:['The designers responded'],
+ c12:['Interviews later'],
+ c13:['During that time','Not every name'],
+ c14:['The students were'],
+ c15:['At first, a few'],
+ c16:['Before the class','The class designed'],
+ c17:['In the new version','During a field test'],
+ c18:['The map soon'],
+ c19:['Under the bright'],
+ c20:['In a small number'],
+ c21:['Charging a deposit'],
+ c22:['They eventually'],
+ c23:['Their solution'],
+ c24:['The council agreed'],
+ c25:['Fortunately, the'],
+ c26:['A series of small','The experience'],
+ c27:['The distinction'],
+ c28:["A tenants' group"],
+ c29:['Instead, she used'],
  'paper-84-44':['A lighter and smaller'],
  'paper-87-44':['His summer course','I remember that on'],
  'paper-88-49':['The dead material','Without the carbon'],
@@ -81,13 +111,14 @@ function listeningParts(p){
 }
 function listening(q,p){
  const {lines,parts}=listeningParts(p);
- const hint=p.t===2?(q.done?'空格會讀出原文。':'空格只讀編號。'):'';
- const tool=btn(q.done&&p.original?'readText':'series',q.done&&p.original?'聽原文':'逐句連播','tint small','volume');
+ const hasGaps=p.t===1||p.t===2,restored=hasGaps&&q.done;
+ const hint=hasGaps?(restored?'空格會讀出原文。':'空格只讀編號。'):'';
+ const tool=btn(restored?'readText':'series',restored?'聽原文':'逐句連播','tint small','volume');
  const text=parts.map(({start,end},part)=>{
    const label='播放第 '+(part+1)+' 段';
    const icon=`<button class="partPlay" lang="zh-Hant" aria-label="${label}" title="${label}" data-do="part:${part}">${I('volume')}</button>`;
-   const body=lines.slice(start,end).map(({text,gap},n)=>{
-     const value=gap?sourceText(p,text.trim()):esc(text.trim());
+   const body=lines.slice(start,end).map(({text},n)=>{
+     const value=hasGaps?sourceText(p,text.trim()):esc(text.trim());
      return text.match(/^\s*/)[0]+`<span class="utterance" role="button" tabindex="0" data-do="line:${start+n}">${value}</span>`+text.match(/\s*$/)[0];
    }).join('');
    return `<span class="speechPart">${icon}${body.replace(/\n\n+$/,s=>'<span hidden>'+s+'</span>')}</span>`;
@@ -195,6 +226,13 @@ function speakEnglish(text,token,done,fail){
  }
  next();
 }
+function inlineSpeech(q,p,text){
+ return text.replace(/\[(\d+)\]/g,(_,n)=>{
+   if(!q.done)return 'blank number '+n;
+   if(p.type==='context')return p.word;
+   return byId[p.group+'-'+(Number(n)-1)]?.a?.[0]||'blank number '+n;
+ });
+}
 function playLine(q,p,index,scope='line'){
  if(paused||!q||!p)return;
  const {lines,parts}=listeningParts(p);
@@ -218,7 +256,7 @@ function playLine(q,p,index,scope='line'){
    const menu=header.querySelector('nav');
    const bottom=menu&&getComputedStyle(menu).position==='fixed'?menu.getBoundingClientRect().top:innerHeight;
    if(r.bottom>Math.min(bottom,panel.bottom)||r.top<Math.max(0,panel.top,bar.bottom))unit.scrollIntoView({block:'center'});
-   const phrase=gap?(q.done&&p.keys?.[gap-1]||'Blank number '+gap+'.'):text;
+   const phrase=p.t===1?inlineSpeech(q,p,text):gap?(q.done&&p.keys?.[gap-1]||'Blank number '+gap+'.'):text;
    speakEnglish(phrase,token,()=>{
      unit.classList.remove('speaking');icon.classList.remove('playingPart');
      if(i+1<end)play(i+1);

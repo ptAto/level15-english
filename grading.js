@@ -5,7 +5,8 @@ const assessment=(()=>{
  const types={
    ok:['達意',0],repeat:['重複錯誤，不再扣分',0],meaning:['語意偏差或部分漏譯',.5],
    usage:['用字或搭配',.5],grammar:['文法或句構',.5],spelling:['拼字或專有名詞大小寫',.5],
-   missing:['整段漏譯或未傳達原意',1],multiple:['兩處以上獨立錯誤',1]
+   missing:['整段漏譯或未傳達原意',1],multiple:['兩處以上獨立錯誤',1],
+   partial:['部分得分，錯誤類型待確認',.5],lost:['未獲分，請核對譯文',1]
  };
  const errors={
    key:'請開啟電腦上的「Level 15 中譯英評分」設定或更新金鑰。',
@@ -20,19 +21,24 @@ const assessment=(()=>{
  function valid(a,p){
    return p?.t===4&&a?.model===model&&typeof a.capital==='boolean'&&typeof a.punct==='boolean'&&typeof a.review==='boolean'&&
     Array.isArray(a.units)&&a.units.length===4&&a.units.every(u=>Array.isArray(u)&&u.length===2&&typeof u[0]==='string'&&u[0].length&&typeof u[1]==='string'&&Object.hasOwn(types,u[1]))&&
-    a.units.map(u=>u[0]).join('').replace(/[，。]/g,'')===p.q.replace(/[，。]/g,'');
+    a.units.map(u=>u[0]).join('').replace(/[，。]/g,'')===p.q.replace(/[，。]/g,'')&&
+    (a.bands===undefined||(Array.isArray(a.bands)&&a.bands.length===4&&a.bands.every(n=>[0,1,2].includes(n))))&&
+    (a.reviewParts===undefined||(Array.isArray(a.reviewParts)&&a.reviewParts.every(k=>['0','1','2','3','capital','punct','scope'].includes(k))));
  }
+ // Earlier saved results only have a category. New grades carry half-point bands.
+ const deduction=(a,i)=>a.bands?1-a.bands[i]/2:types[a.units[i][1]][1];
  function points(a){
-   const loss=a.units.reduce((n,[,code])=>n+types[code][1],0);
+   const loss=a.units.reduce((n,_,i)=>n+deduction(a,i),0);
    return Math.max(0,4-loss-(a.capital ? .5 : 0)-(a.punct ? .5 : 0));
  }
  function details(a){
-   const rows=a.units.map(([part,code])=>[part,...types[code]]);
-   if(a.capital)rows.push(['句首','未大寫',.5]);
-   if(a.punct)rows.push(['標點','缺漏或不當',.5]);
+   const review=a.reviewParts||[];
+   const rows=a.units.map(([part,code],i)=>[part,types[code][0],deduction(a,i),String(i)]);
+   if(a.capital||review.includes('capital'))rows.push(['句首',a.capital?'未大寫':'大小寫',a.capital ? .5 : 0,'capital']);
+   if(a.punct||review.includes('punct'))rows.push(['標點',a.punct?'缺漏或不當':'標點用法',a.punct ? .5 : 0,'punct']);
    return '<div class="details mt16"><div class="between wrap"><b>AI 估分　'+points(a)+' / 4 分</b><span class="smallText">Gemini Decision 2</span></div>'+
-     rows.map(([part,label,d])=>'<div class="between borderTop mt8" style="padding-top:8px"><div>'+esc(part)+'<div class="smallText">'+esc(label)+'</div></div><b class="'+(d?'bad':'good')+'">'+(d?'−'+d:'✓')+'</b></div>').join('')+
-     (a.review?'<p class="bad mt12">模型對部分判斷信心較低，請對照原句再決定是否採用。</p>':'')+
+     rows.map(([part,label,d,k])=>'<div class="between borderTop mt8" style="padding-top:8px"><div>'+esc(part)+(review.includes(k)?' <span class="bad smallText">待複核</span>':'')+'<div class="smallText">'+esc(label)+'</div></div><b class="'+(d?'bad':'good')+'">'+(d?'−'+d:'✓')+'</b></div>').join('')+
+     (review.includes('scope')?'<p class="bad mt12">請確認作答是否為本題的英文翻譯。</p>':a.review?'<p class="bad mt12">部分判斷有疑義，請對照原句再決定是否採用。</p>':'')+
      '<p class="smallText mt12">各部分獨立計分，最低 0 分。本站分段及 AI 判斷僅供練習。</p></div>';
  }
  function help(){
@@ -63,7 +69,7 @@ const assessment=(()=>{
      '<div role="status" id="aiMessage" class="mt8 '+(busy?'smallText':'bad')+'">'+(busy?'Gemini Decision 2 評分中…':esc(failures.get(q)))+'</div>'+
      '<p class="smallText mt8">按「AI 評分」會透過本機程式將本題、參考譯文和作答送至 Google，依專案用量可能計費。'+
      '<button class="textbtn" data-do="settings">設定與連線</button></p>'+
-     '<details class="mt12 smallText"><summary>學測中譯英扣分方式</summary>每題 4 分，本站分為四部分，各 1 分。每處錯誤扣 0.5 分，各部分扣完為止。相同拼字或文法錯誤只計一次。句首未大寫、標點不當各最多扣 0.5 分。正確達意的不同譯法也可得分。<br><a target="_blank" rel="noopener noreferrer" href="'+rules+'">大考中心 115 學年度評分原則</a></details>';
+     '<details class="mt12 smallText"><summary>學測中譯英扣分方式</summary>每題 4 分，本站分為四部分，各 1 分。每處錯誤扣 0.5 分，各部分扣完為止。相同拼字或文法錯誤只計一次。句首未大寫、標點不當各最多扣 0.5 分。正確達意的不同譯法也可得分。AI 分別判斷各部分得分與錯誤類別。標示「待複核」的部分請自行核對。<br><a target="_blank" rel="noopener noreferrer" href="'+rules+'">大考中心 115 學年度評分原則</a></details>';
  }
  function cancel(q){
    const req=pending.get(q);

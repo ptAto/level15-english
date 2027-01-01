@@ -51,7 +51,7 @@ function popup(title,inside){
  if(!modal.open){modalResume=active!==null&&!paused;paused=true;stopSound()}
  modal.innerHTML=`<div class="between mb16"><h2>${title}</h2>${ib('close','close','關閉')}</div>${inside}`;if(!modal.open)modal.showModal();modal.scrollTop=0
 }
-function closePop(resume=true){modal.close();modal.replaceChildren();stopSound();if(resume&&modalResume&&active!==null){watch=Date.now();paused=false;if(active===4&&$('aiMessage'))renderLesson()}modalResume=false}
+function closePop(resume=true){modal.close();modal.replaceChildren();stopSound();if(resume&&modalResume&&active!==null){watch=Date.now();paused=false;if((active===4||active===5)&&$('aiMessage'))renderLesson()}modalResume=false}
 modal.addEventListener('cancel',e=>{e.preventDefault();closePop()});
 modal.addEventListener('click',e=>{if(e.target===modal){let r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePop()}});
 function home(){
@@ -99,7 +99,7 @@ function explain(){popup('動態訓練怎麼運作？',`<div class="col">
  <p><b>每一題都會影響後續訓練。</b>先選任務，作答後閱讀解析，再做下一題。短回合結束時可換項或繼續，休息時請按暫停。</p>
  <div class="details"><p><b>每項每 4 題抽樣 1 題</b><br>隨機安排抽樣位置，單字在六個參考級別間輪替，其他項目在三個難度間輪替，優先抽未見過且較少測到的主題。另 3 題會追蹤當前難度、弱項和到期單字。抽樣能減少偏差，仍會受題庫範圍與重複題影響。</p>
  <p><b>每日總量固定 6 小時</b><br>每次評量都重算今天剩餘時間和之後各天的課表。跨難度抽樣占六成、近期表現占四成，小樣本會保守調整。以 5 分鐘為單位調配，完成的項目和已使用的時間保留。</p>
- <p><b>從第 1 天到第 30 天</b><br>選擇與填答自動核對，中譯英可用 AI 估分或自評，作文依提示自評。第 ${mockDays.join('、')} 天另有 100 分鐘模考。每天台灣時間 00:00 自動換日，練習中則在返回課表時切換。按「結束今天」可提前進入下一天，隔天不會重複跳日。</p></div>
+ <p><b>從第 1 天到第 30 天</b><br>選擇與填答自動核對，中譯英和英文作文可用 Codex 估分或自評。第 ${mockDays.join('、')} 天另有 100 分鐘模考。每天台灣時間 00:00 自動換日，練習中則在返回課表時切換。按「結束今天」可提前進入下一天，隔天不會重複跳日。</p></div>
  <p class="smallText">題庫含學測及指考原題、歷屆文章改編及自編練習，難度為教學分層，未經正式考試校準。分析數據不直接換算級分。進度儲存在此瀏覽器，可至設定備份。</p>
  <div class="end">${btn('close','知道了')}</div></div>`)}
 function paperLabel(d){return d===7?'115 起適用參考試卷':`${110+mockDays.indexOf(d)} 學年度學測英文`}
@@ -142,7 +142,7 @@ function stats(){
  `<div class="grid4 mb24">${[['累計訓練',digit(sum(ds.map(c=>sum(c.time)))/3600)+' 小時'],['已答題數',answered+' 題'],['首次抽樣正確率',pct(testV,testN)],['已練單字',overall(0)?pool[0].filter(p=>S.items[p.id]).length+' 字':'0 字']].map(([k,v])=>`<div class="card pad"><span class="smallText">${k}</span><div class="number">${v}</div></div>`).join('')}</div>
  <div class="card pad"><div class="between"><h2>各項表現</h2><span class="smallText">得分率 · 題數</span></div><div class="scroll"><table class="metrics"><thead><tr><th>任務</th><th>目前難度</th><th>跨難度抽樣</th><th>動態練習</th><th>今日 / 目標</th></tr></thead><tbody>
  ${S.skills.map((s,i)=>{let n=sum(ds.map(c=>c.base[i])),v=sum(ds.map(c=>c.baseSum[i])),nn=overall(i)-n,vv=sum(ds.map(c=>c.sum[i]))-v;return `<tr><td><b class="line"><span class="dot ${tracks[i][2]}"></span>${tracks[i][3]}</b></td><td>${s.n?levels[Math.round(s.theta)]:'待測'}</td><td>${pct(v,n)} <small class="dim">· ${n} 題</small></td><td>${pct(vv,nn)} <small class="dim">· ${nn} 題</small></td><td>${minutes(current().time[i])} / ${targets()[i]} 分</td></tr>`}).join('')}</tbody></table></div>
- <p class="smallText mt16">翻譯含 AI 估分或自評，作文為自評得分率。動態練習含單字庫自主複習，自主複習不改變難度或抽樣。少量樣本或重複題容易使結果波動。</p></div>
+ <p class="smallText mt16">翻譯和作文以採用的 AI 估分或自評計算得分率。動態練習含單字庫自主複習，自主複習不改變難度或抽樣。少量樣本或重複題容易使結果波動。</p></div>
  <div class="grid2 mt20"><section class="card pad"><h2>單字聽讀差距</h2><div class="kpis mt16"><div><span class="meta">看字辨義</span><strong>${rates('word')}</strong></div><div><span class="meta">聽音辨義</span><strong>${rates('audio')}</strong></div></div><p class="smallText mt16">這裡只計獨立出題，聽音救援另計。兩組字不同，未必能直接比較。已確認 ${pool[0].filter(p=>S.items[p.id]?.text===0&&S.items[p.id]?.audio===1).length} 個字最近聽對、看錯。</p><button class="textbtn mt12" data-do="gap">查看這些單字</button></section>
  <section class="card pad"><h2>最近的課表調整</h2>${S.changes.slice(0,3).map(q=>`<div class="mt12 smallText"><b>Day ${pad(q.d)} · ${tracks[q.i][3]}評量後</b><br>${q.changes.map((v,i)=>v?tracks[i][3]+' '+(v>0?'+':'')+v+' 分鐘':'').filter(Boolean).join('，')}</div>`).join('')||'<p class="dim mt12">有足夠作答資料後，這裡會列出實際調整的分鐘數。</p>'}</section></div>
  ${coverage()}
@@ -399,7 +399,7 @@ function passage(q,p){
 function feedback(q,p){
  const next=sess().values.length+1>=sess().limit||(!lowTime(active)&&!review);
  let good=q.v>=(active>=4?.8:1);
- return `<div id="feedback" class="feedback ${good?'yes':''}" role="status"><div class="between"><b>${q.ai?'AI 估分 '+assessment.points(q.ai)+' / 4 分':active>=4?'自評 '+sum(q.rubric)+' / '+(active===4?4:20)+' 分':q.rescue&&q.heard?'聽音答對，已加入文字複習':good?'答對了':p.short?'請對照參考寫法':'再練一次'}</b>${!active?btn('listen','聽發音','small ghost','volume'):''}</div>
+ return `<div id="feedback" class="feedback ${good?'yes':''}" role="status"><div class="between"><b>${q.ai?'AI 估分 '+assessment.points(q.ai)+' / '+(active===5?20:4)+' 分':active>=4?'自評 '+sum(q.rubric)+' / '+(active===4?4:20)+' 分':q.rescue&&q.heard?'聽音答對，已加入文字複習':good?'答對了':p.short?'請對照參考寫法':'再練一次'}</b>${!active?btn('listen','聽發音','small ghost','volume'):''}</div>
  ${active===0?`<p class="mt8"><b>${p.word}</b>　${p.pos}. ${esc(p.zh)}</p>${!good?'<p>這個字已排入複習，會優先讓你再認一次。</p>':''}`:
  active<=3?`<p class="mt8"><b>${p.short?"本站參考答案":"答案"}</b>　${esc(p.also==null?q.key:answerLabel(p))}</p><p class="mt8">${explainChoice(q,p)}</p>`:q.ai?'<p>已記錄本次作答和 AI 估分。</p>':`<p>已記錄你的作答和自評結果。建議針對最低分項目再改寫一次。</p>`}
  ${q.delta?`<div class="smallText mt8">依最新表現，本項今日${q.delta>0?'增加':'減少'} ${Math.abs(q.delta)} 分鐘，全日維持 360 分鐘。</div>`:''}
@@ -411,8 +411,8 @@ function writing(q,p){
  <h2 class="mt12">${esc(essay?p.title:p.q)}</h2>
  ${essay?`<div class="details mt16"><p><b>第一段</b>　${esc(p.first)}</p><p><b>第二段</b>　${esc(p.second)}</p></div>`:''}
  <textarea id="response" class="mt16" rows="${essay?10:4}" maxlength="6000" placeholder="在這裡輸入英文，也可以把紙筆作答謄入後再核對。" autocomplete="off" spellcheck="false" ${checked||assessment.busy(q)?'readonly':''}>${esc(q.typed)}</textarea>
- <div class="between mt12"><span class="smallText" id="count">${wordCount(q.typed)} words</span>${!checked&&essay?btn('check','完成並自評'):''}</div>
- ${!essay&&!checked?assessment.controls(q):''}
+ <div class="between mt12"><span class="smallText" id="count">${essay?essayAssessment.count(q.typed):wordCount(q.typed)+' words'}</span>${essay&&!checked?'<span class="smallText">按 Enter 換段</span>':''}</div>
+ ${!checked?assessment.controls(q,essay):''}
  ${q.ai?assessment.result(q):''}
  ${checked?`<div class="hint mt12"><p><b>${essay?'開頭示例':'參考翻譯'}</b></p><p>${esc(p.model)}</p><p>${essay?'請用自己的例子回應兩段題意。檢查每段的主題句，刪除離題的句子，再檢查時態。':esc(p.why)+' 其他正確且達意的譯法也可以得分。'}</p>${essay&&wordCount(q.typed)<120?'<p class="bad">目前不足 120 字，請留意篇幅與內容。</p>':''}</div>`:''}
  ${q.done?feedback(q,p):checked&&!q.ai?`<h3 class="mt20">分項自評 · 滿分 ${m} 分</h3><p class="smallText mt8">練習用簡化標準。${essay?'0 分為未呈現，3 分為大致達成，5 分為完整達成。':'每項 1 分，部分達成可給 0.5 分。'}</p>
@@ -456,7 +456,7 @@ function summaryPage(){
  const ss=sess(),v=ss.values,remain=lowTime(active),all=sum(current().time)>=21600;
  let f=nextTrack();
  app.innerHTML=`<section class="card pad lesson compact"><div class="flex">${icon(active)}<h2>${tracks[active][0]} · 回合小結</h2></div><div class="kpis mt20 mb24">
- <div><span class="meta">完成</span><strong>${v.length} 題</strong></div><div><span class="meta">${active===4?'翻譯得分率':active===5?'自評得分率':'正確率'}</span><strong>${pct(sum(v),v.length)}</strong></div><div><span class="meta">本項已練</span><strong>${minutes(current().time[active])} 分鐘</strong></div></div>
+ <div><span class="meta">完成</span><strong>${v.length} 題</strong></div><div><span class="meta">${active===4?'翻譯得分率':active===5?'作文得分率':'正確率'}</span><strong>${pct(sum(v),v.length)}</strong></div><div><span class="meta">本項已練</span><strong>${minutes(current().time[active])} 分鐘</strong></div></div>
  <div class="hint">${review?'自主複習已記錄，答錯的字會再出現。':all?'今日已累積 360 分鐘，回到今日訓練後可結束今天。':'已依本回合作答重算課表。'+(remain?'本項還有 '+Math.ceil((targets()[active]*60-current().time[active])/60)+' 分鐘。':'已完成本項今日目標。')+' 建議接著練習'+tracks[f][0]+'。'}</div>
  <div class="wrap mt20">${btn('exit',review?'回單字庫':'回今日訓練','ghost')}${!review&&remain?btn('moreRound','再練一回合','tint'):''}${!review&&f!==active&&!all?btn('start:'+f,'練習'+tracks[f][3]):''}</div></section>`
 }
@@ -490,6 +490,7 @@ function validateImport(x){
  return true
 }
 function processInput(e){
+ if(e.target.id==='essayModel'){assessment.status('model',{essayModel:e.target.value});return}
  if(e.target.id==='aiModel'){assessment.status('model',{model:e.target.value});return}
  let x=e.target,v=x.value,k=x.id;
  if(['query','filter','level'].includes(k)){
@@ -497,7 +498,7 @@ function processInput(e){
  }else if(k==='logType'){logType=v;logPage=0;showLogs()}
  else if(['audio','quick','voice','rate'].includes(k)){S[k]=(k==='audio'||k==='quick')?x.checked:k==='rate'?Number(v):v;save()}
  else if(k==='response'&&question()){
- question().typed=v;if($('count'))$('count').textContent=wordCount(v)+' words';save()
+ question().typed=v;if($('count'))$('count').textContent=active===5?essayAssessment.count(v):wordCount(v)+' words';save()
  }else if(k==='rewrite'){question().rewrite=v;save()}
  else if(k.startsWith('rub')){question().rubric=Array.from({length:4},(_,i)=>$('rub'+i).value===''?'':Number($('rub'+i).value));save()}
  else if(k.match(/^paper\d$/)){sess().scores=examMax.map((n,i)=>$('paper'+i).value);save()}
@@ -533,10 +534,10 @@ function action(a){
  case 'how':explain();break;
  case 'settings':settings();break;
  case 'aiStatus':assessment.status('status',{refresh:true});break;
- case 'aiGrade':if(q&&p?.t===4)assessment.run(q,p);break;
+ case 'aiGrade':if(q&&(p?.t===4||p?.t===5))assessment.run(q,p);break;
  case 'aiCancel':if(q&&assessment.busy(q)){assessment.cancel(q);renderLesson()}break;
  case 'aiManual':if(q?.ai&&!q.done){delete q.ai;save();renderLesson();$('rub0').scrollIntoView({block:'nearest'})}break;
- case 'aiSave':if(q?.ai&&!q.done&&assessment.valid(q.ai,p))answer(assessment.points(q.ai)/4,q.typed,{ai:q.ai,rewrite:q.rewrite||''});break;
+ case 'aiSave':if(q?.ai&&!q.done&&assessment.valid(q.ai,p))answer(assessment.points(q.ai)/(p.t===5?20:4),q.typed,{ai:q.ai,rewrite:q.rewrite||''});break;
  case 'close':closePop();break;
  case 'testAudio':speak('Ready for English practice?');break;
  case 'reset':popup('清除所有進度？',`<p>此操作無法復原，包含你所有的答題紀錄、單字收藏、計時和草稿。</p><div class="end mt20">${btn('close','取消','ghost')}${btn('clearAll','清除並重新開始','danger')}</div>`);break;

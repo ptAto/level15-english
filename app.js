@@ -170,6 +170,7 @@ function settings(){
  <p class="smallText">訓練紀錄和草稿自動保存在此瀏覽器，換裝置或清除資料前請匯出。匯入會經確認後覆蓋現有進度。</p>
  <div class="wrap">${btn('export','匯出備份','ghost small','save')}${btn('import','匯入備份','ghost small')}<input type="file" id="upload" accept=".json,application/json" hidden>${btn('reset','重設進度','danger small')}</div>
  <div class="end">${btn('close','完成')}</div></div>`)
+ assessment.status();
 }
 
 let voiceSeq=0,player,blobURL=null;
@@ -489,6 +490,7 @@ function validateImport(x){
  return true
 }
 function processInput(e){
+ if(e.target.id==='aiModel'){assessment.status('model',{model:e.target.value});return}
  let x=e.target,v=x.value,k=x.id;
  if(['query','filter','level'].includes(k)){
   if(k==='query')query=v;if(k==='filter')filter=v;if(k==='level')lv=+v;wPage=0;wordTable()
@@ -530,7 +532,7 @@ function action(a){
  case 'day':planDay=idx;plan();if(innerWidth<760)$('dayDetails').scrollIntoView({behavior:'smooth',block:'start'});break;
  case 'how':explain();break;
  case 'settings':settings();break;
- case 'aiStatus':assessment.status();break;
+ case 'aiStatus':assessment.status('status',{refresh:true});break;
  case 'aiGrade':if(q&&p?.t===4)assessment.run(q,p);break;
  case 'aiCancel':if(q&&assessment.busy(q)){assessment.cancel(q);renderLesson()}break;
  case 'aiManual':if(q?.ai&&!q.done){delete q.ai;save();renderLesson();$('rub0').scrollIntoView({block:'nearest'})}break;
